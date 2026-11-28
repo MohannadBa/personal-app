@@ -6,8 +6,8 @@ function txRow(t) {
   <span class="amt ${inc ? 'in' : 'out'}">${inc ? '+' : ''}${money(t.amount, t.currency)}</span></button>`;
 }
 const MTABS = [['overview', 'نظرة عامة'], ['tx', 'العمليات'], ['subs', 'الاشتراكات'], ['reports', 'التقارير'], ['budget', 'الميزانية']];
-V.money = () => `<div class="top"><h1>مصروفي</h1><button class="iconbtn" data-a="smsParse" aria-label="لصق رسالة بنك">${ic('msg')}</button><button class="iconbtn" data-a="csvImport" aria-label="استيراد CSV">${ic('up')}</button></div>
-  <div class="seg" style="margin:6px 0 12px">${MTABS.map(([k, l]) => `<button data-a="mtab" data-k="${k}" class="${UI.moneyTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+V.money = () => `<div class="head"><div><div class="sub">${esc(periodRange('month').label)}</div><div class="big">مصروفي</div></div><div class="acts"><button class="iconbtn" data-a="smsParse" aria-label="لصق رسالة بنك">${ic('msg')}</button><button class="iconbtn" data-a="csvImport" aria-label="استيراد CSV">${ic('up')}</button></div></div>
+  <div class="seg" style="margin:0 0 12px">${MTABS.map(([k, l]) => `<button data-a="mtab" data-k="${k}" class="${UI.moneyTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${({ overview: moneyOverview, tx: moneyTx, subs: moneySubs, reports: moneyReports, budget: moneyBudget })[UI.moneyTab]()}`;
 A.mtab = d => { UI.moneyTab = d.k; render(); };
 A.smsParse = () => openSmsParser();

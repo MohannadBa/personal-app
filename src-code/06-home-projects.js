@@ -75,8 +75,9 @@ V.projects = () => {
   const f = UI.projFilter;
   const where = f === 'archived' ? 'archived=1' : f === 'done' ? "archived=0 AND status='done'" : "archived=0 AND status!='done'";
   const rows = q(`SELECT * FROM projects WHERE ${where} ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, updated_at DESC`);
-  return `<div class="top"><h1>مشاريعي</h1></div>
-  <div class="seg" style="margin:6px 0 12px">${[['active', 'النشطة'], ['done', 'المكتملة'], ['archived', 'الأرشيف']].map(([k, l]) => `<button data-a="projFilter" data-k="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  const nAct = val("SELECT COUNT(*) FROM projects WHERE archived=0 AND status!='done'"), nPend = val("SELECT COUNT(*) FROM project_changes c JOIN projects p ON p.id=c.project_id WHERE c.status!='done' AND p.archived=0");
+  return `<div class="head"><div><div class="sub">${nAct} نشط${nPend ? ` · ${nPend} تعديل معلّق` : ''}</div><div class="big">مشاريعي</div></div></div>
+  <div class="seg" style="margin:0 0 12px">${[['active', 'النشطة'], ['done', 'المكتملة'], ['archived', 'الأرشيف']].map(([k, l]) => `<button data-a="projFilter" data-k="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${rows.length ? `<div class="list">${rows.map(projRow).join('')}</div>` : emptyState('folder', f === 'archived' ? 'الأرشيف فارغ' : 'لا توجد مشاريع هنا', f === 'active' ? 'newProject' : '', 'أنشئ مشروعاً')}`;
 };
 A.projFilter = d => { UI.projFilter = d.k; render(); };

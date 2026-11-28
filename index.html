@@ -43,12 +43,14 @@ svg.i.s{width:18px;height:18px}
 .num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
 #app{max-width:640px;margin:0 auto;min-height:100%;position:relative}
 /* screens */
-.screen{padding:calc(var(--safe-t) + 8px) 16px calc(var(--safe-b) + 150px);animation:in .28s cubic-bezier(.2,.8,.2,1)}
+.screen{padding:0 16px calc(var(--safe-b) + 150px);animation:in .28s cubic-bezier(.2,.8,.2,1)}
 .screen.push{animation:push .32s cubic-bezier(.2,.8,.2,1)}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 @keyframes push{from{opacity:.4;transform:translateX(-28px)}}
 .top{display:flex;align-items:center;gap:8px;min-height:52px;position:sticky;top:0;z-index:5;margin:0 -16px;padding:calc(var(--safe-t)) 16px 6px;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .top h1{font-size:20px;font-weight:700;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding-top:calc(var(--safe-t) + 12px);margin-bottom:12px}
+.head .big{margin:2px 0 0}.head .acts{display:flex;gap:2px;margin-bottom:2px}
 .big{font-size:34px;font-weight:700;line-height:1.1;margin:10px 0 14px;text-wrap:balance}
 .iconbtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--acc)}
 .iconbtn:active{background:var(--card2)}

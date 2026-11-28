@@ -1025,8 +1025,8 @@ function txRow(t) {
   <span class="amt ${inc ? 'in' : 'out'}">${inc ? '+' : ''}${money(t.amount, t.currency)}</span></button>`;
 }
 const MTABS = [['overview', 'نظرة عامة'], ['tx', 'العمليات'], ['subs', 'الاشتراكات'], ['reports', 'التقارير'], ['budget', 'الميزانية']];
-V.money = () => `<div class="top"><h1>مصروفي</h1><button class="iconbtn" data-a="smsParse" aria-label="لصق رسالة بنك">${ic('msg')}</button><button class="iconbtn" data-a="csvImport" aria-label="استيراد CSV">${ic('up')}</button></div>
-  <div class="seg" style="margin:6px 0 12px">${MTABS.map(([k, l]) => `<button data-a="mtab" data-k="${k}" class="${UI.moneyTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+V.money = () => `<div class="head"><div><div class="sub">${esc(periodRange('month').label)}</div><div class="big">مصروفي</div></div><div class="acts"><button class="iconbtn" data-a="smsParse" aria-label="لصق رسالة بنك">${ic('msg')}</button><button class="iconbtn" data-a="csvImport" aria-label="استيراد CSV">${ic('up')}</button></div></div>
+  <div class="seg" style="margin:0 0 12px">${MTABS.map(([k, l]) => `<button data-a="mtab" data-k="${k}" class="${UI.moneyTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${({ overview: moneyOverview, tx: moneyTx, subs: moneySubs, reports: moneyReports, budget: moneyBudget })[UI.moneyTab]()}`;
 A.mtab = d => { UI.moneyTab = d.k; render(); };
 A.smsParse = () => openSmsParser();
@@ -1335,8 +1335,9 @@ V.projects = () => {
   const f = UI.projFilter;
   const where = f === 'archived' ? 'archived=1' : f === 'done' ? "archived=0 AND status='done'" : "archived=0 AND status!='done'";
   const rows = q(`SELECT * FROM projects WHERE ${where} ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, updated_at DESC`);
-  return `<div class="top"><h1>مشاريعي</h1></div>
-  <div class="seg" style="margin:6px 0 12px">${[['active', 'النشطة'], ['done', 'المكتملة'], ['archived', 'الأرشيف']].map(([k, l]) => `<button data-a="projFilter" data-k="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+  const nAct = val("SELECT COUNT(*) FROM projects WHERE archived=0 AND status!='done'"), nPend = val("SELECT COUNT(*) FROM project_changes c JOIN projects p ON p.id=c.project_id WHERE c.status!='done' AND p.archived=0");
+  return `<div class="head"><div><div class="sub">${nAct} نشط${nPend ? ` · ${nPend} تعديل معلّق` : ''}</div><div class="big">مشاريعي</div></div></div>
+  <div class="seg" style="margin:0 0 12px">${[['active', 'النشطة'], ['done', 'المكتملة'], ['archived', 'الأرشيف']].map(([k, l]) => `<button data-a="projFilter" data-k="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${rows.length ? `<div class="list">${rows.map(projRow).join('')}</div>` : emptyState('folder', f === 'archived' ? 'الأرشيف فارغ' : 'لا توجد مشاريع هنا', f === 'active' ? 'newProject' : '', 'أنشئ مشروعاً')}`;
 };
 A.projFilter = d => { UI.projFilter = d.k; render(); };
@@ -1543,8 +1544,9 @@ V.tasks = () => {
   if (v === 'upcoming') { const g = {}; rows.forEach(r => (g[r.due_date] ||= []).push(r)); body = Object.entries(g).map(([d, l]) => `<div class="h2" style="margin-top:14px">${esc(fmtDate(d))} <span class="sub">${DAYS[parseD(d).getDay()]}</span></div><div class="list">${l.map(taskRow).join('')}</div>`).join(''); }
   else body = rows.length ? `<div class="list">${rows.map(taskRow).join('')}</div>` : '';
   if (!body && !nodate.length) body = emptyState(v === 'overdue' ? 'check' : 'tasks', { today: 'لا مهام لليوم', upcoming: 'لا مهام قادمة', overdue: 'لا شيء متأخر', done: 'لم تكمل مهام بعد', all: 'لا مهام' }[v], v === 'done' || v === 'overdue' ? '' : 'newTask', 'أضف مهمة');
-  return `<div class="top"><h1>مهامي</h1><button class="iconbtn" data-a="notifSetup" aria-label="التذكيرات">${ic('bell')}</button></div>
-  <div class="seg" style="margin:6px 0 12px">${TVIEWS.map(([k, l]) => `<button data-a="tview" data-k="${k}" class="${v === k ? 'on' : ''}">${l}${counts[k] ? ` <span class="num" style="color:${k === 'overdue' ? 'var(--red)' : 'var(--ink3)'}">${counts[k]}</span>` : ''}</button>`).join('')}</div>
+  const nOpen = val(`SELECT COUNT(*) FROM tasks WHERE ${open}`);
+  return `<div class="head"><div><div class="sub">${nOpen ? `${nOpen} مفتوحة` : 'لا مهام مفتوحة'}${counts.overdue ? ` · <span style="color:var(--red)">${counts.overdue} متأخرة</span>` : ''}</div><div class="big">مهامي</div></div><div class="acts"><button class="iconbtn" data-a="notifSetup" aria-label="التذكيرات">${ic('bell')}</button></div></div>
+  <div class="seg" style="margin:0 0 12px">${TVIEWS.map(([k, l]) => `<button data-a="tview" data-k="${k}" class="${v === k ? 'on' : ''}">${l}${counts[k] ? ` <span class="num" style="color:${k === 'overdue' ? 'var(--red)' : 'var(--ink3)'}">${counts[k]}</span>` : ''}</button>`).join('')}</div>
   <form data-quick style="display:flex;gap:8px;margin-bottom:12px"><div class="search" style="flex:1;margin:0">${ic('plus', 's')}<input name="t" placeholder="${v === 'today' ? 'مهمة سريعة لليوم' : 'مهمة سريعة'}" autocomplete="off" enterkeyhint="done"></div></form>
   ${body}
   ${nodate.length ? `<div class="h2">بدون موعد</div><div class="list">${nodate.map(taskRow).join('')}</div>` : ''}`;
@@ -1657,7 +1659,8 @@ V.ideas = () => {
   const rows = q(`SELECT * FROM ideas ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY favorite DESC, updated_at DESC`, p);
   const tagCounts = {}; q('SELECT tags FROM ideas').forEach(r => (r.tags || '').split(',').map(t => t.trim()).filter(Boolean).forEach(t => tagCounts[t] = (tagCounts[t] || 0) + 1));
   const topTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1]).slice(0, 12);
-  return `<div class="top"><h1>أفكاري</h1></div>
+  const nAll = val('SELECT COUNT(*) FROM ideas'), nFav = val('SELECT COUNT(*) FROM ideas WHERE favorite=1');
+  return `<div class="head"><div><div class="sub">${nAll ? `${nAll} محفوظ${nFav ? ` · ${nFav} في المفضلة` : ''}` : 'أفكارك وملاحظاتك وروابطك'}</div><div class="big">أفكاري</div></div></div>
   <div class="search">${ic('search', 's')}<input placeholder="ابحث في الأفكار والوسوم والروابط" value="${esc(UI.ideaQ)}" data-in="ideaSearch"></div>
   <div class="chips">${[['all', 'الكل'], ['fav', 'المفضلة'], ...opt(IDEA_KINDS)].map(([k, l]) => `<button class="chip ${UI.ideaKind === k ? 'on' : ''}" data-a="ideaKind" data-k="${k}">${l}</button>`).join('')}</div>
   ${topTags.length ? `<div class="chips" style="margin-top:-2px">${topTags.map(([t, n]) => `<button class="chip" style="font-size:13px;box-shadow:none;background:var(--card2)" data-a="ideaTag" data-t="${esc(t)}">#${esc(t)} <span class="num" style="opacity:.6">${n}</span></button>`).join('')}</div>` : ''}
