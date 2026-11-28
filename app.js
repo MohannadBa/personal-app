@@ -531,6 +531,7 @@ function render(pushed) {
   ${top ? '' : addBtn()}
   <div class="tabbar"><nav>${TABS.map(([k, l, i]) => `<button data-a="go" data-tab="${k}" class="${Nav.tab === k ? 'on' : ''}" aria-label="${l}">${ic(i)}<span>${l}</span></button>`).join('')}</nav></div>`;
   afterRender();
+  setTimeout(healViewport, 0);
 }
 function addBtn() {
   const m = { projects: 'newProject', money: 'newTx', tasks: 'newTask', ideas: 'newIdea' };
@@ -655,6 +656,20 @@ function handleIncoming() {
   } catch { }
   if (text) { Nav.tab = 'money'; render(); openSmsParser(text); }
 }
+
+/* ========== إصلاح انكماش الشاشة بعد الكيبورد في iOS (وضع التطبيق المثبّت) ========== */
+let maxVH = window.innerHeight;
+addEventListener('resize', () => { maxVH = Math.max(maxVH, window.innerHeight); });
+function healViewport() {
+  if (maxVH - window.innerHeight <= 4) return;
+  const y = window.scrollY, app = $('#app'), layer = $('#layer');
+  [app, layer].forEach(el => { if (el) el.style.display = 'none'; });
+  void document.body.offsetHeight;
+  [app, layer].forEach(el => { if (el) el.style.display = ''; });
+  window.scrollTo(0, y);
+}
+document.addEventListener('focusout', e => { if (e.target.matches?.('input,textarea,select')) { setTimeout(healViewport, 140); setTimeout(healViewport, 600); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(healViewport, 300); });
 
 /* ========== الإقلاع ========== */
 async function boot() {
