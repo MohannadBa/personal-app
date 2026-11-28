@@ -101,7 +101,7 @@ function openProjectForm(id) {
 }
 async function deleteProject(id) {
   for (const a of q('SELECT file_key FROM attachments WHERE project_id=?', [id])) await delFile(a.file_key);
-  ['project_notes', 'project_changes', 'attachments', 'activity'].forEach(t => run(`DELETE FROM ${t} WHERE project_id=?`, [id]));
+  ['project_notes', 'project_changes', 'attachments', 'activity', 'project_links'].forEach(t => run(`DELETE FROM ${t} WHERE project_id=?`, [id]));
   run('UPDATE tasks SET project_id=NULL WHERE project_id=?', [id]);
   run('DELETE FROM projects WHERE id=?', [id]);
   Nav.stack = Nav.stack.filter(s => !(s.view === 'project' && s.id === id)); toast('تم حذف المشروع'); render();
@@ -114,13 +114,13 @@ A.archiveProject = d => {
   toast(p.archived ? 'أُعيد المشروع' : 'تمت الأرشفة'); render();
 };
 
-const PTABS = [['overview', 'نظرة عامة'], ['notes', 'الملاحظات'], ['changes', 'التعديلات'], ['files', 'المرفقات'], ['log', 'السجل']];
+const PTABS = [['overview', 'نظرة عامة'], ['links', 'الروابط'], ['notes', 'الملاحظات'], ['changes', 'التعديلات'], ['files', 'المرفقات'], ['log', 'السجل']];
 V.project = ({ id }) => {
   const p = one('SELECT * FROM projects WHERE id=?', [id]); if (!p) { Nav.stack.pop(); return V[Nav.tab](); }
   const tab = UI.projTab[id] || 'overview';
   return `${topbar(p.name, `<button class="iconbtn" data-a="editProject" data-id="${id}" aria-label="تعديل">${ic('edit')}</button>`)}
   <div class="seg" style="margin:6px 0 12px">${PTABS.map(([k, l]) => `<button data-a="ptab" data-id="${id}" data-k="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-  ${({ overview: pOverview, notes: pNotes, changes: pChanges, files: pFiles, log: pLog })[tab](p)}`;
+  ${({ overview: pOverview, links: pLinks, notes: pNotes, changes: pChanges, files: pFiles, log: pLog })[tab](p)}`;
 };
 A.ptab = d => { UI.projTab[+d.id] = d.k; render(); if (d.k === 'files') loadThumbs(+d.id); };
 function pOverview(p) {
@@ -137,6 +137,7 @@ function pOverview(p) {
    <button class="stat" data-a="ptab" data-id="${p.id}" data-k="changes"><span class="k">التعديلات</span><span class="v num">${(cn.done || 0)}/${total}</span><div class="prog"><i class="g" style="width:${total ? (cn.done || 0) / total * 100 : 0}%"></i></div><span class="sub">${cn.pending || 0} معلّق · ${cn.progress || 0} قيد التنفيذ</span></button>
    <button class="stat" data-a="ptab" data-id="${p.id}" data-k="notes"><span class="k">الملاحظات</span><span class="v num">${val('SELECT COUNT(*) FROM project_notes WHERE project_id=?', [p.id])}</span><span class="sub">${val('SELECT COUNT(*) FROM attachments WHERE project_id=?', [p.id])} مرفق</span></button>
   </div>
+  ${(() => { const ls = q('SELECT * FROM project_links WHERE project_id=? ORDER BY sort, id LIMIT 4', [p.id]); return ls.length ? `<div class="h2">الروابط <button data-a="ptab" data-id="${p.id}" data-k="links">الكل</button></div><div class="list">${ls.map(linkRow).join('')}</div>` : ''; })()}
   <div class="h2">مهام المشروع <button data-a="newTask" data-pid="${p.id}">${ic('plus', 's')} مهمة</button></div>
   ${tasks.length ? `<div class="list">${tasks.map(taskRow).join('')}</div>` : '<div class="empty" style="padding:16px">لا مهام مفتوحة مرتبطة</div>'}
   <div class="grid2" style="margin-top:16px"><button class="btn sec" data-a="archiveProject" data-id="${p.id}">${ic('archive', 's')} ${p.archived ? 'إلغاء الأرشفة' : 'أرشفة'}</button><button class="btn sec" data-a="editProject" data-id="${p.id}">${ic('edit', 's')} تعديل</button></div>`;
@@ -251,6 +252,59 @@ A.openFile = async d => {
   };
   document.body.appendChild(V);
 };
+/* الروابط */
+const LINK_KINDS = {
+  github: ['GitHub', 'github', 'github.com/user/repo'],
+  live: ['الموقع المباشر', 'globe', 'example.com'],
+  railway: ['Railway', 'server', 'railway.app/project/…'],
+  staging: ['نسخة تجريبية', 'globe', 'staging.example.com'],
+  design: ['التصميم', 'pen', 'figma.com/…'],
+  docs: ['التوثيق', 'book', 'docs.example.com'],
+  api: ['API', 'code', 'api.example.com'],
+  db: ['قاعدة البيانات', 'db', 'supabase.com/dashboard/…'],
+  other: ['رابط آخر', 'link', 'https://'],
+};
+const PRESET_LINKS = ['github', 'live', 'railway'];
+const linkHost = u => { try { return new URL(u).host.replace(/^www\./, '') + new URL(u).pathname.replace(/\/$/, ''); } catch { return u; } };
+function guessLinkKind(u) { const h = String(u).toLowerCase(); return /github\.com/.test(h) ? 'github' : /railway\.(app|com)/.test(h) ? 'railway' : /figma\.com/.test(h) ? 'design' : /supabase|firebase|mongodb|neon\.tech|planetscale/.test(h) ? 'db' : null; }
+function linkRow(l) {
+  const k = LINK_KINDS[l.kind] || LINK_KINDS.other;
+  const safe = /^https?:\/\//i.test(l.url);
+  return `<div class="row"><a class="dot ${l.kind === 'live' ? 'g' : l.kind === 'railway' ? 'a' : ''}" ${safe ? `href="${esc(l.url)}" target="_blank" rel="noopener"` : ''} aria-label="فتح">${ic(k[1])}</a>
+  <a class="t" style="text-decoration:none;color:inherit" ${safe ? `href="${esc(l.url)}" target="_blank" rel="noopener"` : ''}><b>${esc(l.title || k[0])}</b><small dir="ltr" style="text-align:right">${esc(linkHost(l.url))}</small>${l.note ? `<small>${esc(l.note)}</small>` : ''}</a>
+  <button class="iconbtn" style="width:38px;height:38px;color:var(--ink3)" data-a="copyLink" data-id="${l.id}" aria-label="نسخ">${ic('copy', 's')}</button>
+  <button class="iconbtn" style="width:38px;height:38px;color:var(--ink3)" data-a="editLink" data-id="${l.id}" aria-label="تعديل">${ic('edit', 's')}</button></div>`;
+}
+function pLinks(p) {
+  const links = q('SELECT * FROM project_links WHERE project_id=? ORDER BY sort, id', [p.id]);
+  const have = new Set(links.map(l => l.kind));
+  const missing = PRESET_LINKS.filter(k => !have.has(k));
+  return `<div class="h2">روابط المشروع <button data-a="newLink" data-pid="${p.id}">${ic('plus', 's')} رابط</button></div>
+  ${links.length ? `<div class="list">${links.map(linkRow).join('')}</div>` : `<div class="empty" style="padding:20px">${ic('link')}<div>احفظ هنا روابط المستودع والاستضافة والموقع</div></div>`}
+  ${missing.length ? `<div class="chips" style="margin-top:10px">${missing.map(k => `<button class="chip" data-a="newLink" data-pid="${p.id}" data-kind="${k}">${ic('plus', 's')} ${esc(LINK_KINDS[k][0])}</button>`).join('')}</div>` : ''}`;
+}
+function openLinkForm(id, pid, kind) {
+  const l = id ? one('SELECT * FROM project_links WHERE id=?', [id]) : { project_id: pid, kind: kind || 'other', url: '' };
+  const P = l.project_id;
+  openForm({
+    title: id ? 'تعديل الرابط' : (kind && kind !== 'other' ? LINK_KINDS[kind][0] : 'رابط جديد'), values: l,
+    groups: [[{ k: 'kind', label: 'النوع', type: 'select', options: Object.entries(LINK_KINDS).map(([k, v]) => [k, v[0]]) }, { k: 'url', label: 'الرابط', type: 'url', req: true, ph: (LINK_KINDS[l.kind] || LINK_KINDS.other)[2] }, { k: 'title', label: 'الاسم', ph: 'اختياري — يُستخدم اسم النوع' }], [{ k: 'note', label: 'ملاحظة', ph: 'مثلاً: الفرع main، حساب العمل' }]],
+    onSave: v => {
+      let url = v.url.trim(); if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
+      try { new URL(url); } catch { toast('الرابط غير صحيح'); return false; }
+      const kd = v.kind === 'other' ? (guessLinkKind(url) || 'other') : v.kind;
+      const row = { kind: kd, url, title: v.title, note: v.note };
+      if (id) update('project_links', id, row);
+      else { insert('project_links', { ...row, project_id: P, sort: (val('SELECT MAX(sort) FROM project_links WHERE project_id=?', [P]) || 0) + 1, created_at: nowISO() }); logActivity(P, 'link', `أُضيف رابط «${v.title || LINK_KINDS[kd][0]}»`); }
+      touchProject(P); refresh();
+    },
+    onDelete: id ? () => { run('DELETE FROM project_links WHERE id=?', [id]); logActivity(P, 'link', `حُذف رابط «${l.title || LINK_KINDS[l.kind]?.[0] || ''}»`); refresh(); } : null,
+  });
+}
+A.newLink = d => openLinkForm(null, +d.pid, d.kind);
+A.editLink = d => openLinkForm(+d.id);
+A.copyLink = d => { const l = one('SELECT url FROM project_links WHERE id=?', [+d.id]); if (l) copyText(l.url); };
+
 function pLog(p) {
   const rows = q('SELECT * FROM activity WHERE project_id=? ORDER BY created_at DESC LIMIT 100', [p.id]);
   return rows.length ? `<div class="card"><div class="tl">${rows.map(r => `<div>${esc(r.text)}<small>${esc(fmtStamp(r.created_at))}</small></div>`).join('')}</div></div>` : emptyState('history', 'لا نشاط بعد');

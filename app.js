@@ -103,6 +103,12 @@ const IC = {
   dots: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
   money: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
   filter: '<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>',
+  github: '<path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  server: '<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
+  db: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
+  pen: '<path d="m12 19 7-7 3 3-7 7-3-3z"/><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="m2 2 7.6 7.6"/><circle cx="11" cy="11" r="2"/>',
+  ext: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   history: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4.5l3 1.8"/>',
 };
 const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || IC.dots}</svg>`;
@@ -311,6 +317,7 @@ CREATE TABLE IF NOT EXISTS sub_payments(id INTEGER PRIMARY KEY, sub_id INTEGER N
 CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, priority TEXT DEFAULT 'medium', due_date TEXT, due_time TEXT, remind_at TEXT, project_id INTEGER, status TEXT DEFAULT 'todo', created_at TEXT, completed_at TEXT);
 CREATE TABLE IF NOT EXISTS ideas(id INTEGER PRIMARY KEY, kind TEXT DEFAULT 'general', title TEXT NOT NULL, body TEXT, url TEXT, tags TEXT, favorite INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS dismissed(key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS project_links(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, kind TEXT DEFAULT 'other', title TEXT, url TEXT NOT NULL, note TEXT, sort INTEGER DEFAULT 0, created_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_tx_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS ix_task_due ON tasks(due_date);
 `;
@@ -1376,7 +1383,7 @@ function openProjectForm(id) {
 }
 async function deleteProject(id) {
   for (const a of q('SELECT file_key FROM attachments WHERE project_id=?', [id])) await delFile(a.file_key);
-  ['project_notes', 'project_changes', 'attachments', 'activity'].forEach(t => run(`DELETE FROM ${t} WHERE project_id=?`, [id]));
+  ['project_notes', 'project_changes', 'attachments', 'activity', 'project_links'].forEach(t => run(`DELETE FROM ${t} WHERE project_id=?`, [id]));
   run('UPDATE tasks SET project_id=NULL WHERE project_id=?', [id]);
   run('DELETE FROM projects WHERE id=?', [id]);
   Nav.stack = Nav.stack.filter(s => !(s.view === 'project' && s.id === id)); toast('تم حذف المشروع'); render();
@@ -1389,13 +1396,13 @@ A.archiveProject = d => {
   toast(p.archived ? 'أُعيد المشروع' : 'تمت الأرشفة'); render();
 };
 
-const PTABS = [['overview', 'نظرة عامة'], ['notes', 'الملاحظات'], ['changes', 'التعديلات'], ['files', 'المرفقات'], ['log', 'السجل']];
+const PTABS = [['overview', 'نظرة عامة'], ['links', 'الروابط'], ['notes', 'الملاحظات'], ['changes', 'التعديلات'], ['files', 'المرفقات'], ['log', 'السجل']];
 V.project = ({ id }) => {
   const p = one('SELECT * FROM projects WHERE id=?', [id]); if (!p) { Nav.stack.pop(); return V[Nav.tab](); }
   const tab = UI.projTab[id] || 'overview';
   return `${topbar(p.name, `<button class="iconbtn" data-a="editProject" data-id="${id}" aria-label="تعديل">${ic('edit')}</button>`)}
   <div class="seg" style="margin:6px 0 12px">${PTABS.map(([k, l]) => `<button data-a="ptab" data-id="${id}" data-k="${k}" class="${tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-  ${({ overview: pOverview, notes: pNotes, changes: pChanges, files: pFiles, log: pLog })[tab](p)}`;
+  ${({ overview: pOverview, links: pLinks, notes: pNotes, changes: pChanges, files: pFiles, log: pLog })[tab](p)}`;
 };
 A.ptab = d => { UI.projTab[+d.id] = d.k; render(); if (d.k === 'files') loadThumbs(+d.id); };
 function pOverview(p) {
@@ -1412,6 +1419,7 @@ function pOverview(p) {
    <button class="stat" data-a="ptab" data-id="${p.id}" data-k="changes"><span class="k">التعديلات</span><span class="v num">${(cn.done || 0)}/${total}</span><div class="prog"><i class="g" style="width:${total ? (cn.done || 0) / total * 100 : 0}%"></i></div><span class="sub">${cn.pending || 0} معلّق · ${cn.progress || 0} قيد التنفيذ</span></button>
    <button class="stat" data-a="ptab" data-id="${p.id}" data-k="notes"><span class="k">الملاحظات</span><span class="v num">${val('SELECT COUNT(*) FROM project_notes WHERE project_id=?', [p.id])}</span><span class="sub">${val('SELECT COUNT(*) FROM attachments WHERE project_id=?', [p.id])} مرفق</span></button>
   </div>
+  ${(() => { const ls = q('SELECT * FROM project_links WHERE project_id=? ORDER BY sort, id LIMIT 4', [p.id]); return ls.length ? `<div class="h2">الروابط <button data-a="ptab" data-id="${p.id}" data-k="links">الكل</button></div><div class="list">${ls.map(linkRow).join('')}</div>` : ''; })()}
   <div class="h2">مهام المشروع <button data-a="newTask" data-pid="${p.id}">${ic('plus', 's')} مهمة</button></div>
   ${tasks.length ? `<div class="list">${tasks.map(taskRow).join('')}</div>` : '<div class="empty" style="padding:16px">لا مهام مفتوحة مرتبطة</div>'}
   <div class="grid2" style="margin-top:16px"><button class="btn sec" data-a="archiveProject" data-id="${p.id}">${ic('archive', 's')} ${p.archived ? 'إلغاء الأرشفة' : 'أرشفة'}</button><button class="btn sec" data-a="editProject" data-id="${p.id}">${ic('edit', 's')} تعديل</button></div>`;
@@ -1526,6 +1534,59 @@ A.openFile = async d => {
   };
   document.body.appendChild(V);
 };
+/* الروابط */
+const LINK_KINDS = {
+  github: ['GitHub', 'github', 'github.com/user/repo'],
+  live: ['الموقع المباشر', 'globe', 'example.com'],
+  railway: ['Railway', 'server', 'railway.app/project/…'],
+  staging: ['نسخة تجريبية', 'globe', 'staging.example.com'],
+  design: ['التصميم', 'pen', 'figma.com/…'],
+  docs: ['التوثيق', 'book', 'docs.example.com'],
+  api: ['API', 'code', 'api.example.com'],
+  db: ['قاعدة البيانات', 'db', 'supabase.com/dashboard/…'],
+  other: ['رابط آخر', 'link', 'https://'],
+};
+const PRESET_LINKS = ['github', 'live', 'railway'];
+const linkHost = u => { try { return new URL(u).host.replace(/^www\./, '') + new URL(u).pathname.replace(/\/$/, ''); } catch { return u; } };
+function guessLinkKind(u) { const h = String(u).toLowerCase(); return /github\.com/.test(h) ? 'github' : /railway\.(app|com)/.test(h) ? 'railway' : /figma\.com/.test(h) ? 'design' : /supabase|firebase|mongodb|neon\.tech|planetscale/.test(h) ? 'db' : null; }
+function linkRow(l) {
+  const k = LINK_KINDS[l.kind] || LINK_KINDS.other;
+  const safe = /^https?:\/\//i.test(l.url);
+  return `<div class="row"><a class="dot ${l.kind === 'live' ? 'g' : l.kind === 'railway' ? 'a' : ''}" ${safe ? `href="${esc(l.url)}" target="_blank" rel="noopener"` : ''} aria-label="فتح">${ic(k[1])}</a>
+  <a class="t" style="text-decoration:none;color:inherit" ${safe ? `href="${esc(l.url)}" target="_blank" rel="noopener"` : ''}><b>${esc(l.title || k[0])}</b><small dir="ltr" style="text-align:right">${esc(linkHost(l.url))}</small>${l.note ? `<small>${esc(l.note)}</small>` : ''}</a>
+  <button class="iconbtn" style="width:38px;height:38px;color:var(--ink3)" data-a="copyLink" data-id="${l.id}" aria-label="نسخ">${ic('copy', 's')}</button>
+  <button class="iconbtn" style="width:38px;height:38px;color:var(--ink3)" data-a="editLink" data-id="${l.id}" aria-label="تعديل">${ic('edit', 's')}</button></div>`;
+}
+function pLinks(p) {
+  const links = q('SELECT * FROM project_links WHERE project_id=? ORDER BY sort, id', [p.id]);
+  const have = new Set(links.map(l => l.kind));
+  const missing = PRESET_LINKS.filter(k => !have.has(k));
+  return `<div class="h2">روابط المشروع <button data-a="newLink" data-pid="${p.id}">${ic('plus', 's')} رابط</button></div>
+  ${links.length ? `<div class="list">${links.map(linkRow).join('')}</div>` : `<div class="empty" style="padding:20px">${ic('link')}<div>احفظ هنا روابط المستودع والاستضافة والموقع</div></div>`}
+  ${missing.length ? `<div class="chips" style="margin-top:10px">${missing.map(k => `<button class="chip" data-a="newLink" data-pid="${p.id}" data-kind="${k}">${ic('plus', 's')} ${esc(LINK_KINDS[k][0])}</button>`).join('')}</div>` : ''}`;
+}
+function openLinkForm(id, pid, kind) {
+  const l = id ? one('SELECT * FROM project_links WHERE id=?', [id]) : { project_id: pid, kind: kind || 'other', url: '' };
+  const P = l.project_id;
+  openForm({
+    title: id ? 'تعديل الرابط' : (kind && kind !== 'other' ? LINK_KINDS[kind][0] : 'رابط جديد'), values: l,
+    groups: [[{ k: 'kind', label: 'النوع', type: 'select', options: Object.entries(LINK_KINDS).map(([k, v]) => [k, v[0]]) }, { k: 'url', label: 'الرابط', type: 'url', req: true, ph: (LINK_KINDS[l.kind] || LINK_KINDS.other)[2] }, { k: 'title', label: 'الاسم', ph: 'اختياري — يُستخدم اسم النوع' }], [{ k: 'note', label: 'ملاحظة', ph: 'مثلاً: الفرع main، حساب العمل' }]],
+    onSave: v => {
+      let url = v.url.trim(); if (!/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
+      try { new URL(url); } catch { toast('الرابط غير صحيح'); return false; }
+      const kd = v.kind === 'other' ? (guessLinkKind(url) || 'other') : v.kind;
+      const row = { kind: kd, url, title: v.title, note: v.note };
+      if (id) update('project_links', id, row);
+      else { insert('project_links', { ...row, project_id: P, sort: (val('SELECT MAX(sort) FROM project_links WHERE project_id=?', [P]) || 0) + 1, created_at: nowISO() }); logActivity(P, 'link', `أُضيف رابط «${v.title || LINK_KINDS[kd][0]}»`); }
+      touchProject(P); refresh();
+    },
+    onDelete: id ? () => { run('DELETE FROM project_links WHERE id=?', [id]); logActivity(P, 'link', `حُذف رابط «${l.title || LINK_KINDS[l.kind]?.[0] || ''}»`); refresh(); } : null,
+  });
+}
+A.newLink = d => openLinkForm(null, +d.pid, d.kind);
+A.editLink = d => openLinkForm(+d.id);
+A.copyLink = d => { const l = one('SELECT url FROM project_links WHERE id=?', [+d.id]); if (l) copyText(l.url); };
+
 function pLog(p) {
   const rows = q('SELECT * FROM activity WHERE project_id=? ORDER BY created_at DESC LIMIT 100', [p.id]);
   return rows.length ? `<div class="card"><div class="tl">${rows.map(r => `<div>${esc(r.text)}<small>${esc(fmtStamp(r.created_at))}</small></div>`).join('')}</div></div>` : emptyState('history', 'لا نشاط بعد');
@@ -1761,7 +1822,7 @@ const TOOLS = [
     q(`SELECT id,name,description,tech,status,priority,start_date,end_date,archived FROM projects ${include_archived ? '' : 'WHERE archived=0'} ORDER BY updated_at DESC`).map(p => ({ ...p, status: PROJ_STATUS[p.status], priority: PRIO[p.priority], pending_changes: val("SELECT COUNT(*) FROM project_changes WHERE project_id=? AND status!='done'", [p.id]), open_tasks: val("SELECT COUNT(*) FROM tasks WHERE project_id=? AND status IN ('todo','progress')", [p.id]) }))),
   T('get_project', 'projects', 'تفاصيل مشروع: ملاحظاته وتعديلاته وآخر نشاطاته.', { id: S('integer', 'رقم المشروع') }, ['id'], ({ id }) => {
     const p = one('SELECT * FROM projects WHERE id=?', [id]); if (!p) return { error: 'غير موجود' };
-    return { project: p, notes: q('SELECT id,title,category,substr(body,1,600) body,updated_at FROM project_notes WHERE project_id=? ORDER BY updated_at DESC LIMIT 30', [id]), changes: q('SELECT id,title,details,priority,status,note_id FROM project_changes WHERE project_id=? ORDER BY created_at DESC LIMIT 50', [id]), recent_activity: q('SELECT text,created_at FROM activity WHERE project_id=? ORDER BY created_at DESC LIMIT 15', [id]) };
+    return { project: p, notes: q('SELECT id,title,category,substr(body,1,600) body,updated_at FROM project_notes WHERE project_id=? ORDER BY updated_at DESC LIMIT 30', [id]), changes: q('SELECT id,title,details,priority,status,note_id FROM project_changes WHERE project_id=? ORDER BY created_at DESC LIMIT 50', [id]), links: q('SELECT id,kind,title,url,note FROM project_links WHERE project_id=?', [id]), recent_activity: q('SELECT text,created_at FROM activity WHERE project_id=? ORDER BY created_at DESC LIMIT 15', [id]) };
   }),
   T('pending_changes', 'projects', 'كل التعديلات غير المكتملة في جميع المشاريع غير المؤرشفة.', {}, [], () =>
     q("SELECT c.id,c.title,c.details,c.priority,c.status,p.name project,p.id project_id FROM project_changes c JOIN projects p ON p.id=c.project_id WHERE c.status!='done' AND p.archived=0 ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END").map(c => ({ ...c, priority: PRIO[c.priority], status: CHANGE_STATUS[c.status] }))),
@@ -1786,14 +1847,15 @@ const TOOLS = [
   T('search_ideas', 'ideas', 'البحث في الأفكار والملاحظات المحفوظة بالعنوان والمحتوى والوسوم.', { query: S('string', 'نص البحث، فارغ لأحدث العناصر') }, [], ({ query = '' }) =>
     q('SELECT id,kind,title,substr(body,1,500) body,url,tags,favorite,updated_at FROM ideas WHERE title LIKE ? OR body LIKE ? OR tags LIKE ? ORDER BY updated_at DESC LIMIT 25', [`%${query}%`, `%${query}%`, `%${query}%`]).map(i => ({ ...i, kind: IDEA_KINDS[i.kind] }))),
   T('propose_action', null, `اقترح إضافة أو تعديل أو حذف. لا يُنفّذ إلا بعد موافقة المستخدم.
-action أحد: create_task, update_task, delete_task, create_transaction, delete_transaction, create_idea, create_project, create_project_note, create_project_change, update_change_status, create_subscription.
+action أحد: create_project_link, create_task, update_task, delete_task, create_transaction, delete_transaction, create_idea, create_project, create_project_note, create_project_change, update_change_status, create_subscription.
 data حسب النوع:
 create_task/update_task: {title, description?, priority: low|medium|high|urgent, due_date?: YYYY-MM-DD, due_time?: HH:MM, project_id?, status?: todo|progress|done|cancelled}
 create_transaction: {type: expense|income, amount, currency?: SAR, category?: اسم التصنيف, merchant?, date?: YYYY-MM-DD, method?}
 create_idea: {kind: project|business|tech|link|code|general|ref, title, body?, url?, tags?: "a,b"}
-create_project: {name, description?, tech?, priority?, status?: idea|planning|active|paused|done, start_date?, end_date?, notes?: [{title, body, category?}], changes?: [{title, details?, priority?}], tasks?: [{title, description?, priority?, due_date?}]} — أنشئ المشروع بكل ملاحظاته وتعديلاته ومهامه في اقتراح واحد
+create_project: {name, description?, tech?, priority?, status?: idea|planning|active|paused|done, start_date?, end_date?, notes?: [{title, body, category?}], changes?: [{title, details?, priority?}], tasks?: [{title, description?, priority?, due_date?}], links?: [{kind: github|live|railway|staging|design|docs|api|db|other, url, title?}]} — أنشئ المشروع بكل ملاحظاته وتعديلاته ومهامه في اقتراح واحد
 create_project_note: {project_id, title, body, category?: general|tech|design|bug|idea|meeting}
 create_project_change: {project_id, title, details?, priority?}
+create_project_link: {project_id, kind: github|live|railway|staging|design|docs|api|db|other, url, title?}
 update_change_status: {status: pending|progress|done}
 create_subscription: {name, amount, currency?, cycle: weekly|monthly|quarterly|semiannual|yearly, next_date: YYYY-MM-DD, method?}
 id مطلوب للتعديل والحذف.`, { action: S('string', 'نوع العملية'), id: S('integer', 'رقم العنصر عند التعديل أو الحذف'), data: S('object', 'البيانات'), summary: S('string', 'وصف قصير بالعربية لما سيحدث') }, ['action', 'summary'], input => {
@@ -1828,12 +1890,14 @@ function executeAction({ action, id, data = {} }) {
       (d.notes || []).forEach(x => x?.title || x?.body ? insert('project_notes', { project_id: pid, title: x.title, body: x.body, category: NOTE_CATS[x.category] ? x.category : 'general', created_at: n, updated_at: n }) : 0);
       (d.changes || []).forEach(x => x?.title ? insert('project_changes', { project_id: pid, title: x.title, details: x.details, priority: P(x.priority), status: 'pending', created_at: n, updated_at: n }) : 0);
       (d.tasks || []).forEach(x => x?.title ? insert('tasks', { title: x.title, description: x.description, priority: P(x.priority), due_date: x.due_date, project_id: pid, status: 'todo', created_at: n }) : 0);
+      (d.links || []).forEach((x, i) => { if (!x?.url) return; let u = String(x.url).trim(); if (!/^[a-z]+:\/\//i.test(u)) u = 'https://' + u; insert('project_links', { project_id: pid, kind: LINK_KINDS[x.kind] ? x.kind : (guessLinkKind(u) || 'other'), title: x.title, url: u, sort: i + 1, created_at: n }); });
       const extra = [d.notes?.length && `${d.notes.length} ملاحظة`, d.changes?.length && `${d.changes.length} تعديل`, d.tasks?.length && `${d.tasks.length} مهمة`].filter(Boolean);
       if (extra.length) logActivity(pid, 'create', 'أُضيف: ' + extra.join('، '));
       return pid;
     }
     case 'create_project_note': { if (!one('SELECT id FROM projects WHERE id=?', [d.project_id])) throw new Error('المشروع غير موجود'); insert('project_notes', { project_id: d.project_id, title: d.title, body: d.body, category: NOTE_CATS[d.category] ? d.category : 'general', created_at: n, updated_at: n }); return logActivity(d.project_id, 'note', `أضاف المساعد ملاحظة «${d.title}»`); }
     case 'create_project_change': { if (!one('SELECT id FROM projects WHERE id=?', [d.project_id])) throw new Error('المشروع غير موجود'); insert('project_changes', { project_id: d.project_id, title: d.title, details: d.details, priority: P(d.priority), status: 'pending', created_at: n, updated_at: n }); return logActivity(d.project_id, 'change', `سجّل المساعد تعديل «${d.title}»`); }
+    case 'create_project_link': { if (!one('SELECT id FROM projects WHERE id=?', [d.project_id])) throw new Error('المشروع غير موجود'); let u = String(d.url || '').trim(); if (!u) throw new Error('الرابط مطلوب'); if (!/^[a-z]+:\/\//i.test(u)) u = 'https://' + u; insert('project_links', { project_id: d.project_id, kind: LINK_KINDS[d.kind] ? d.kind : (guessLinkKind(u) || 'other'), title: d.title, url: u, created_at: n }); return logActivity(d.project_id, 'link', `أضاف المساعد رابط «${d.title || u}»`); }
     case 'update_change_status': { const c = one('SELECT * FROM project_changes WHERE id=?', [id]); if (!c) throw new Error('التعديل غير موجود'); update('project_changes', id, { status: CHANGE_STATUS[d.status] ? d.status : c.status, updated_at: n, done_at: d.status === 'done' ? n : null }); return logActivity(c.project_id, 'change', `«${c.title}» ← ${CHANGE_STATUS[d.status]}`); }
     case 'create_subscription': { if (!(+d.amount > 0) || !d.next_date) throw new Error('بيانات ناقصة'); return insert('subscriptions', { name: d.name, amount: +d.amount, currency: CURRENCIES[d.currency] ? d.currency : 'SAR', cycle: SUB_CYCLES[d.cycle] ? d.cycle : 'monthly', next_date: d.next_date, start_date: today(), method: d.method, status: 'active', remind_days: 3, auto_tx: 1, category_id: catIdByName('التقنية'), created_at: n }); }
     default: throw new Error('عملية غير مدعومة: ' + action);

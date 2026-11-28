@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS sub_payments(id INTEGER PRIMARY KEY, sub_id INTEGER N
 CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT, priority TEXT DEFAULT 'medium', due_date TEXT, due_time TEXT, remind_at TEXT, project_id INTEGER, status TEXT DEFAULT 'todo', created_at TEXT, completed_at TEXT);
 CREATE TABLE IF NOT EXISTS ideas(id INTEGER PRIMARY KEY, kind TEXT DEFAULT 'general', title TEXT NOT NULL, body TEXT, url TEXT, tags TEXT, favorite INTEGER DEFAULT 0, created_at TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS dismissed(key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS project_links(id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, kind TEXT DEFAULT 'other', title TEXT, url TEXT NOT NULL, note TEXT, sort INTEGER DEFAULT 0, created_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_tx_date ON transactions(date);
 CREATE INDEX IF NOT EXISTS ix_task_due ON tasks(due_date);
 `;
